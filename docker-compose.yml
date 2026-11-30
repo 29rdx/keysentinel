@@ -1,0 +1,41 @@
+services:
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: keysentinel
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Run python scripts/setup_env.py first}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_PASSWORD:?Run python scripts/setup_env.py first}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/10-keysentinel.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d keysentinel']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://keysentinel:${POSTGRES_PASSWORD}@database:5432/keysentinel
+      KEYSENTINEL_DATA: /app/data
+      APP_ENV: development
+      APP_URL: http://localhost:4173
+    volumes:
+      - app_data:/app/data
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+  gateway:
+    image: nginx:1.28-alpine
+    ports:
+      - '127.0.0.1:4173:80'
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on: [app]
+    restart: unless-stopped
+volumes:
+  postgres_data:
+  app_data:
