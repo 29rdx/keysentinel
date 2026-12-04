@@ -207,6 +207,35 @@ def login(b: m.Credentials, request: Request):
         s.audit(c, u['id'], 'account.login', 'Successful login')
     return s.session(u['id'])
 
+@app.post('/api/auth/guest')
+def guest_login(request: Request):
+    """One-click guest demo login with full workspace access for tour/demo purposes."""
+    authlimit(request)
+    guest_email = 'guest@keysentinel.demo'
+    with db() as c:
+        u = c.one('SELECT * FROM users WHERE email=?', (guest_email,))
+    if not u:
+        uid = s.ident()
+        t = s.now()
+        with db(write=True) as c:
+            existing = c.one('SELECT * FROM users WHERE email=?', (guest_email,))
+            if existing:
+                uid = existing['id']
+            else:
+                c.execute(
+                    'INSERT INTO users(id,email,password,verified,name,company,created) VALUES(?,?,?,1,?,?,?)',
+                    (uid, guest_email, password_hash(secrets.token_urlsafe(24)), 'Guest Demo User', 'KeySentinel Tour', t),
+                )
+                c.execute('INSERT INTO policies(user_id,threshold,limit_count) VALUES(?,80,30)', (uid,))
+                s.newkey(c, uid, m.KeyCreate(name='Demo Production Service', scopes=['read', 'write'], days=30, honey=False))
+                s.newkey(c, uid, m.KeyCreate(name='Demo Honey Decoy Key', scopes=['read'], days=30, honey=True))
+                s.audit(c, uid, 'account.guest_created', 'Guest demo workspace initialized')
+    else:
+        uid = u['id']
+        with db(write=True) as c:
+            s.audit(c, uid, 'account.guest_login', 'Entered guest demo mode')
+    return s.session(uid)
+
 @app.post('/api/logout')
 def logout(request: Request):
     with db(write=True) as c:
