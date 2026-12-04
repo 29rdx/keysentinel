@@ -227,8 +227,6 @@ def guest_login(request: Request):
                     (uid, guest_email, password_hash(secrets.token_urlsafe(24)), 'Guest Demo User', 'KeySentinel Tour', t),
                 )
                 c.execute('INSERT INTO policies(user_id,threshold,limit_count) VALUES(?,80,30)', (uid,))
-                s.newkey(c, uid, m.KeyCreate(name='Demo Production Service', scopes=['read', 'write'], days=30, honey=False))
-                s.newkey(c, uid, m.KeyCreate(name='Demo Honey Decoy Key', scopes=['read'], days=30, honey=True))
                 s.audit(c, uid, 'account.guest_created', 'Guest demo workspace initialized')
     else:
         uid = u['id']
