@@ -21,7 +21,7 @@ def test_frontend_and_health_endpoints():
     r_root = client.get("/")
     assert r_root.status_code == 200
 
-    r_ui = client.get("/static/Keysentinel.html")
+    r_ui = client.get("/static/index.html")
     assert r_ui.status_code == 200
     assert len(r_ui.text) > 1000
 
@@ -97,3 +97,20 @@ def test_api_objectives_endpoint():
     data = resp.json()
     assert data["all_objectives_verified"] is True
     assert len(data["objectives"]) == 3
+
+
+def test_external_auth_rejects_unverified_jwt():
+    import base64
+    import json
+
+    header = base64.urlsafe_b64encode(b'{"alg":"none","typ":"JWT"}').rstrip(b"=").decode()
+    payload = base64.urlsafe_b64encode(
+        json.dumps({"email": "attacker@example.com", "name": "Attacker"}).encode()
+    ).rstrip(b"=").decode()
+    forged_jwt = f"{header}.{payload}."
+
+    resp = client.post(
+        "/api/auth/external",
+        json={"provider": "google", "token": forged_jwt, "email": "attacker@example.com", "name": "Attacker"},
+    )
+    assert resp.status_code == 401
