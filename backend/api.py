@@ -70,28 +70,22 @@ def external_auth(b: m.ExternalAuth, request: Request):
         user_info = None
         try:
             import urllib.request
-            url = f'https://oauth2.googleapis.com/tokeninfo?id_token={b.token}'
+            import urllib.parse
+            url = f'https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(b.token, safe="")}'
             with urllib.request.urlopen(url, timeout=3) as resp:
                 if resp.status == 200:
                     info = json.loads(resp.read().decode())
-                    if info.get('email'):
+                    aud_ok = (not GOOGLE_CLIENT_ID) or (info.get('aud') == GOOGLE_CLIENT_ID)
+                    email_verified = info.get('email_verified') in (True, 'true')
+                    if info.get('email') and aud_ok and email_verified:
                         email = info['email'].strip().lower()
                         name = info.get('name') or name or email.split('@')[0]
                         user_info = info
         except Exception:
-            pass
-        
-        if not user_info and '.' in b.token:
-            try:
-                import base64
-                payload_part = b.token.split('.')[1]
-                payload_part += '=' * (-len(payload_part) % 4)
-                claims = json.loads(base64.urlsafe_b64decode(payload_part).decode('utf-8', errors='ignore'))
-                if claims.get('email'):
-                    email = claims['email'].strip().lower()
-                    name = claims.get('name') or name or email.split('@')[0]
-            except Exception:
-                pass
+            user_info = None
+
+        if not user_info:
+            raise HTTPException(401, detail='Invalid or unverified Google ID token')
 
     elif b.provider == 'supabase':
         if SUPABASE_URL and SUPABASE_ANON_KEY:
